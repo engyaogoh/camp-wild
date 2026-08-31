@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Camp Wild — 4 Days</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; background:#1a2740; touch-action:none; }
+  body { display:flex; justify-content:center; align-items:center; font-family:'Trebuchet MS',Verdana,sans-serif; }
+  #wrap { position:relative; }
+  canvas { display:block; background:#ffb98a; }
+  #ui { position:absolute; inset:0; pointer-events:none; }
+  .btn { position:absolute; pointer-events:auto; background:rgba(255,255,255,.92); border:3px solid #1a2740;
+         border-radius:16px; font-family:inherit; font-weight:bold; color:#1a2740; cursor:pointer;
+         box-shadow:0 3px 0 rgba(26,39,64,.55); user-select:none; }
+  .btn:active { transform:translateY(2px); box-shadow:0 1px 0 rgba(26,39,64,.55); }
+  #leftBtn,#rightBtn { width:64px; height:64px; font-size:30px; bottom:14px; }
+  #leftBtn { left:12px; } #rightBtn { right:12px; }
+  #actBtn { left:50%; transform:translateX(-50%); bottom:16px; padding:10px 26px; font-size:19px; border-radius:22px; }
+  #actBtn:active { transform:translateX(-50%) translateY(2px); }
+  #actBtn.hidden { display:none; }
+  #dayLbl { top:8px; left:10px; padding:4px 12px; font-size:14px; }
+  #clockLbl { top:8px; left:50%; transform:translateX(-50%); padding:4px 12px; font-size:14px; }
+  #famBtn { top:8px; right:10px; width:44px; height:38px; font-size:17px; border-radius:12px; }
+  #famBtn:active { transform:none; }
+  #card { display:none; position:absolute; top:54px; right:10px; width:200px; pointer-events:auto;
+          background:rgba(255,255,255,.95); border:3px solid #1a2740; border-radius:14px; padding:8px; }
+  .pcard { margin-bottom:6px; }
+  .pcard .nm { font-size:12px; font-weight:bold; color:#1a2740; margin-bottom:2px; display:flex; justify-content:space-between; }
+  .bar { height:8px; background:#e5e0d8; border-radius:4px; overflow:hidden; margin-bottom:3px; }
+  .bar i { display:block; height:100%; border-radius:4px; }
+  .toast { position:absolute; left:50%; transform:translateX(-50%); bottom:92px; pointer-events:none;
+           background:rgba(26,39,64,.88); color:#ffe8d1; padding:7px 16px; border-radius:14px;
+           font-size:14px; white-space:nowrap; opacity:0; transition:opacity .25s; }
+  #menu { position:absolute; inset:0; background:rgba(26,39,64,.72); display:flex; flex-direction:column;
+          justify-content:center; align-items:center; pointer-events:auto; text-align:center; padding:20px; }
+  #menu h1 { color:#ffd9a8; font-size:34px; text-shadow:0 3px 0 rgba(0,0,0,.35); margin-bottom:8px; }
+  #menu p { color:#ffe8d1; font-size:14px; line-height:1.5; max-width:300px; margin-bottom:18px; }
+  #startBtn { position:static; transform:none; padding:12px 40px; font-size:22px; }
+  #endBox { position:absolute; inset:0; background:rgba(26,39,64,.8); display:none; flex-direction:column;
+            justify-content:center; align-items:center; pointer-events:auto; text-align:center; }
+  #endBox h2 { color:#ffd9a8; font-size:30px; margin-bottom:10px; text-shadow:0 3px 0 rgba(0,0,0,.35); }
+  #endBox p { color:#ffe8d1; font-size:15px; margin-bottom:16px; max-width:290px; line-height:1.5; }
+  #againBtn { position:static; transform:none; padding:10px 34px; font-size:18px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="400" height="700"></canvas>
+  <div id="ui">
+    <button class="btn" id="dayLbl">Day 1</button>
+    <button class="btn" id="clockLbl">☀ 08:00</button>
+    <button class="btn" id="famBtn">👨‍👩‍👧‍👦</button>
+    <button class="btn" id="leftBtn">◀</button>
+    <button class="btn" id="rightBtn">▶</button>
+    <button class="btn hidden" id="actBtn">Gather</button>
+    <div id="card"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div id="menu">
+    <h1>🏕️ Camp Wild</h1>
+    <p>Dad, Mum &amp; two sisters are camping in the wild for <b>4 days</b>!<br><br>
+    ▶ ◀ Walk &nbsp;•&nbsp; Tap glowing things to gather &amp; build<br>
+    Keep everyone's <b>Mood, Energy, Hunger &amp; Bladder</b> happy.<br><br>
+    Build shelter, fire, laundry line &amp; toilet before night falls!</p>
+    <button class="btn" id="startBtn">Start Camp!</button>
+  </div>
+  <div id="endBox"><h2 id="endTitle"></h2><p id="endMsg"></p><button class="btn" id="againBtn">Play Again</button></div>
+</div>
+<script>
+"use strict";
+/* ============ Camp Wild — 4 Days ============ */
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const GROUND = 560;                      // baseline y for walkers
+
+/* ---------- palette (from style reference) ---------- */
+const P = {
+  skyTop:'#5d6b9e', skyMid:'#e8875f', skyLow:'#ffc98a',
+  sun:'#ffd9a8', mtnFar:'#8a6a8f', mtnNear:'#a85751',
+  pine:'#2e3550', ground:'#b96b4e', groundDark:'#9a5138',
+  water:'#7fb5c9', tent:'#e8b04b', tentDark:'#c98f2e',
+  cream:'#fff3e0', ink:'#1a2740', coral:'#e0684b'
+};
+
+/* ---------- helpers ---------- */
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp = (a,b,t)=>a+(b-a)*t;
+let toastTimer=null;
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.style.opacity=1;
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.style.opacity=0, 1900); }
+
+/* ---------- game state ---------- */
+let state='menu';            // menu | play | end
+let worldX=0;                // camera left edge of a 3600px world
+const WORLDW=3600;
+let speed=0, day=1, tod=8*60;            // tod in minutes, 8:00 → 22:00 per day
+const DAYLEN=330;             // 5.5 real minutes per day
+let last=0, elapsed=0;
+let charIdx=0;                // which family member you control
+let inventory={wood:0,stone:0,vine:0,berry:0,fish:0,water:0};
+let built={shelter:false,fire:false,laundry:false,toilet:false,cooked:false};
+let wetClothes=false, rainActive=false, eventShown='', eventDone=false;
+let nightsSurvived=0;
+let firewoodPerNight=1;
+
+const NAMES=['Dad','Mum','Xiao Yen','Xiao Ting'];
+const fam=[];   // {mood,energy,hunger,bladder, pos(0..1 across day zones) }
+for(let i=0;i<4;i++) fam.push({mood:80,energy:90,hunger:70,bladder:70, action:'Resting'});
+
+/* ---------- nodes (world objects) ---------- */
+/* x = world coordinate; kind drives the action button */
+const nodes=[
+ {x:250,  kind:'berry', label:'Pick Berries', done:false},
+ {x:420,  kind:'wood',    label:'Gather Wood',  done:false},
+ {x:700,  kind:'shelter', label:'Build Shelter',built:false, need:{wood:3,vine:2}, desc:'3 wood + 2 vines'},
+ {x:950,  kind:'vine',   label:'Collect Vines',done:false},
+ {x:1150, kind:'toilet',  label:'Dig Toilet Pit',built:false, need:{stone:2,wood:1}, desc:'2 stones + 1 wood'},
+ {x:1400, kind:'stone',  label:'Collect Stones',done:false},
+ {x:1650, kind:'fire',    label:'Build Fire Pit',built:false, need:{stone:2,wood:2}, desc:'2 stones + 2 wood'},
+ {x:1900, kind:'laundry', label:'Hang Laundry Line',built:false, need:{wood:2,vine:2}, desc:'2 wood + 2 vines'},
+ {x:2050, kind:'vine',   label:'Collect Vines',done:false},
+ {x:2150, kind:'water',   label:'Fill Water',   done:false},
+ {x:2450, kind:'fish',    label:'Go Fishing',   done:false},
+ {x:2600, kind:'fish',    label:'Go Fishing',   done:false},
+ {x:2700, kind:'wood',    label:'Gather Wood',  done:false},
+ {x:2850, kind:'stone',  label:'Collect Stones',done:false},
+ {x:2950, kind:'berry', label:'Pick Berries', done:false},
+];
+nodes.forEach(n=>{ n.done=false; n.built=false; });
+
+/* ---------- character drawing (flat vector, NITW-ish) ---------- */
+function drawPerson(gx, flip, colors, walkPhase, pose){
+  // gx = screen x at ground
+  ctx.save(); ctx.translate(gx, GROUND);
+  const s=flip?-1:1; ctx.scale(s,1);
+  const bob = pose==='walk'? Math.abs(Math.sin(walkPhase))*3 : Math.sin(elapsed*2+gx)*1.2;
+  const bodyY=-46+bob;
+  // legs
+  ctx.strokeStyle=colors.pants; ctx.lineWidth=7; ctx.lineCap='round';
+  const lg = pose==='walk'? Math.sin(walkPhase)*8:0;
+  ctx.beginPath(); ctx.moveTo(-4,-18); ctx.lineTo(-4+lg,0); ctx.moveTo(4,-18); ctx.lineTo(4-lg,0); ctx.stroke();
+  // body
+  ctx.fillStyle=colors.shirt;
+  ctx.beginPath(); ctx.roundRect(-11,bodyY-8,22,32,8); ctx.fill();
+  // arms
+  ctx.strokeStyle=colors.shirt; ctx.lineWidth=6;
+  if(pose==='act'){ ctx.beginPath(); ctx.moveTo(-9,bodyY-2); ctx.lineTo(-16,bodyY-18); ctx.moveTo(9,bodyY-2); ctx.lineTo(16,bodyY-18); ctx.stroke(); }
+  else { const aw=pose==='walk'? Math.sin(walkPhase+Math.PI)*6:2;
+         ctx.beginPath(); ctx.moveTo(-9,bodyY-2); ctx.lineTo(-13,bodyY+10+aw); ctx.moveTo(9,bodyY-2); ctx.lineTo(13,bodyY+10-aw); ctx.stroke(); }
+  // head (NITW: simple rounded, dot eyes)
+  ctx.fillStyle=colors.skin;
+  ctx.beginPath(); ctx.arc(0,bodyY-22,13,0,Math.PI*2); ctx.fill();
+  // hair
+  ctx.fillStyle=colors.hair;
+  ctx.beginPath(); ctx.arc(0,bodyY-26,13,Math.PI,Math.PI*2); ctx.fill();
+  ctx.fillRect(-13,bodyY-26,26,4);
+  if(colors.longHair){ ctx.fillRect(-15,bodyY-26,5,22); ctx.fillRect(10,bodyY-26,5,22); }
+  // eyes
+  ctx.fillStyle=P.ink;
+  ctx.beginPath(); ctx.arc(4,bodyY-22,1.8,0,Math.PI*2); ctx.arc(10,bodyY-22,1.8,0,Math.PI*2); ctx.fill();
+  // mouth: grumpy if mood low
+  ctx.strokeStyle=P.ink; ctx.lineWidth=1.5;
+  ctx.beginPath();
+  const mi=famIdxFromColors? famIdxFromColors(colors):0;
+  if(fam[mi] && fam[mi].mood<30){ ctx.arc(7,bodyY-16,3,Math.PI*1.15,Math.PI*1.85); }
+  else { ctx.arc(7,bodyY-19,3,0.15*Math.PI,0.85*Math.PI); }
+  ctx.stroke();
+  ctx.restore();
+}
+const CHARSTYLES=[
+ {skin:'#f5c9a2',hair:'#3a2a20',shirt:'#e0684b',pants:'#3d4a63'},                    // Dad
+ {skin:'#f5c9a2',hair:'#3a2a20',longHair:true,shirt:'#c97ba0',pants:'#4a5570'},      // Mum
+ {skin:'#f8d4b0',hair:'#5a4030',longHair:true,shirt:'#7fb5c9',pants:'#3d4a63'},      // Xiao Yen
+ {skin:'#f8d4b0',hair:'#5a4030',shirt:'#e8b04b',pants:'#4a5570'}                     // Xiao Ting
+];
+const MINIS=[0,1,2,3];   // which family member is shown near camp
+let miniPos=[0.35,0.5,0.62,0.74], miniDir=[1,-1,1,-1];
+
+/* ---------- environment drawing ---------- */
+function skyColors(){
+  // interpolate sky by time of day
+  const stops=[ // [minutes, top, mid, low]
+    [300,'#3a4a7a','#7a5a8a','#e8a08a'],
+    [480,'#5d6b9e','#e8875f','#ffc98a'],
+    [720,'#7fb5c9','#a8d0dd','#f5ecd9'],
+    [1020,'#7a90b8','#e8a08a','#ffc98a'],
+    [1140,'#3a4a7a','#6a4a7a','#c9785f'],
+    [1320,'#1a2740','#2a3555','#4a3a5a']
+  ];
+  const m=tod%1440;
+  let a=stops[0],b=stops[stops.length-1];
+  for(let i=0;i<stops.length-1;i++){ if(m>=stops[i][0]&&m<stops[i+1][0]){a=stops[i];b=stops[i+1];break;} }
+  const t=(m-a[0])/((b[0]-a[0])||1);
+  const mix=(c1,c2)=>{ const p=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+    const c=p(c1),d=p(c2); return '#'+c.map((v,i)=>Math.round(lerp(v,d[i],t)).toString(16).padStart(2,'0')).join(''); };
+  return {top:mix(a[1],b[1]), mid:mix(a[2],b[2]), low:mix(a[3],b[3])};
+}
+function drawPine(x,base,h,c){ ctx.fillStyle=c; ctx.beginPath();
+  ctx.moveTo(x,base-h); ctx.lineTo(x-h*0.32,base); ctx.lineTo(x+h*0.32,base); ctx.closePath(); ctx.fill(); }
+function drawMountain(x,base,w,h,c){ ctx.fillStyle=c; ctx.beginPath();
+  ctx.moveTo(x-w/2,base); ctx.lineTo(x,base-h); ctx.lineTo(x+w/2,base); ctx.closePath(); ctx.fill(); }
+
+function drawScene(){
+  const sky=skyColors();
+  // sky
+  const g=ctx.createLinearGradient(0,0,0,GROUND);
+  g.addColorStop(0,sky.top); g.addColorStop(0.6,sky.mid); g.addColorStop(1,sky.low);
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,GROUND+6);
+  // sun/moon
+  const dayT=(tod%1440)/1440;
+  const isNight=dayT>0.79||dayT<0.22;
+  const ang=(dayT-0.25)*Math.PI;              // 6:00 sunrise → 18:00 sunset
+  const sx=W/2+Math.cos(Math.PI-ang)*W*0.42, sy=GROUND-90-Math.sin(ang)*300;
+  ctx.fillStyle=isNight?'#f0ead8':'#ffd9a8';
+  ctx.beginPath(); ctx.arc(isNight? W*0.8-W/2+((worldX*0.05)%W)+W/2 : sx, isNight? 110 : sy, 26,0,Math.PI*2); ctx.fill();
+  if(isNight){ // stars
+    ctx.fillStyle='#ffe8d1';
+    for(let i=0;i<40;i++){ const x=(i*97+((worldX*0.1)|0)*13)%W, y=(i*61)%300;
+      ctx.globalAlpha=0.5+0.5*Math.sin(elapsed*2+i); ctx.fillRect(x,y,2,2); }
+    ctx.globalAlpha=1;
+  }
+  // clouds (parallax)
+  ctx.fillStyle='rgba(255,255,255,0.35)';
+  for(let i=0;i<5;i++){ const cx=((i*800 - worldX*0.15)%(WORLDW*0.3)+WORLDW*0.3)%(WORLDW*0.3)-100;
+    if(cx<W+120){ const cy=60+(i*53)%120;
+      ctx.beginPath(); ctx.ellipse(cx,cy,55,16,0,0,Math.PI*2); ctx.ellipse(cx+30,cy-8,35,13,0,0,Math.PI*2); ctx.fill(); } }
+  // far mountains
+  for(let i=0;i<7;i++) drawMountain(((i*620 - worldX*0.25)%(WORLDW*0.5)+WORLDW*0.5)%(WORLDW*0.5)-150, GROUND-40, 500, 190, P.mtnFar);
+  for(let i=0;i<8;i++) drawMountain(((i*540 - worldX*0.4)%(WORLDW*0.6)+WORLDW*0.6)%(WORLDW*0.6)-180, GROUND-10, 420, 140, P.mtnNear);
+  // pine silhouettes (parallax mid)
+  for(let i=0;i<14;i++){ const px=((i*430 - worldX*0.55)%(WORLDW*0.7)+WORLDW*0.7)%(WORLDW*0.7)-120;
+    drawPine(px, GROUND-6, 90+(i*37)%50, '#3d4a63'); }
+  // lake (right side of world)
+  const lakeX=2550-worldX;
+  if(lakeX>-300&&lakeX<W+300){ ctx.fillStyle=P.water; ctx.fillRect(lakeX,GROUND-70,900,80);
+    ctx.fillStyle='rgba(255,255,255,0.25)';
+    for(let i=0;i<6;i++){ ctx.fillRect(lakeX+20+i*140, GROUND-40+((i%3)*18), 60, 3); } }
+  // ground
+  ctx.fillStyle=P.ground; ctx.fillRect(0,GROUND,W,H-GROUND);
+  ctx.fillStyle=P.groundDark; ctx.fillRect(0,GROUND,W,8);
+  // grass tufts
+  ctx.strokeStyle='#7a9a58'; ctx.lineWidth=2;
+  for(let i=0;i<26;i++){ const gx=((i*150 - worldX)%(WORLDW)+WORLDW)%WORLDW; if(gx<W+20){
+    const gy=GROUND+14+(i*29)%(H-GROUND-20);
+    ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx-3,gy-7); ctx.moveTo(gx+4,gy); ctx.lineTo(gx+6,gy-8); ctx.stroke(); } }
+}
+
+/* ---------- built structures ---------- */
+function drawStructures(){
+  // shelter at x=700
+  const sx=700-worldX;
+  if(built.shelter){ ctx.save(); ctx.translate(sx,GROUND);
+    ctx.fillStyle=P.tentDark; ctx.beginPath(); ctx.moveTo(-55,0); ctx.lineTo(0,-78); ctx.lineTo(55,0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=P.tent; ctx.beginPath(); ctx.moveTo(-55,0); ctx.lineTo(0,-78); ctx.lineTo(-8,0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=P.cream; ctx.beginPath(); ctx.moveTo(-20,0); ctx.lineTo(0,-34); ctx.lineTo(16,0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=P.groundDark; ctx.fillRect(-60,0,120,5); ctx.restore();
+  } else { // frame hint
+    ctx.strokeStyle='rgba(255,243,224,0.8)'; ctx.setLineDash([5,5]); ctx.lineWidth=2;
+    ctx.strokeRect(sx-40,GROUND-60,80,60); ctx.setLineDash([]);
+  }
+  // fire at 1650
+  const fx=1650-worldX;
+  if(built.fire){
+    ctx.fillStyle='#6a6a72'; for(let i=0;i<5;i++){ const a=i/5*Math.PI*2;
+      ctx.beginPath(); ctx.arc(fx+Math.cos(a)*20,GROUND-4+Math.sin(a)*5,7,0,Math.PI*2); ctx.fill(); }
+    const fl=Math.sin(elapsed*9)*4;
+    ctx.fillStyle='#ff9838'; ctx.beginPath(); ctx.moveTo(fx-9,GROUND-8); ctx.quadraticCurveTo(fx,GROUND-46-fl,fx+9,GROUND-8); ctx.fill();
+    ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.moveTo(fx-4,GROUND-8); ctx.quadraticCurveTo(fx,GROUND-30-fl*0.6,fx+4,GROUND-8); ctx.fill();
+  }
+  // laundry at 1900
+  const lx=1900-worldX;
+  if(built.laundry){
+    ctx.strokeStyle='#8a6a4a'; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(lx-45,GROUND-58); ctx.lineTo(lx+45,GROUND-64); ctx.stroke();
+    ctx.fillStyle=wetClothes&&!rainActive?'#9ab8c9':'#e0684b';
+    ctx.fillRect(lx-30,GROUND-58,16,26); ctx.fillRect(lx-4,GROUND-60,16,26); ctx.fillRect(lx+20,GROUND-61,16,26);
+  }
+  // toilet at 1150
+  const tx=1150-worldX;
+  if(built.toilet){ ctx.fillStyle='#8a6a4a'; ctx.fillRect(tx-16,GROUND-16,32,6);
+    ctx.fillStyle=P.groundDark; ctx.beginPath(); ctx.ellipse(tx,GROUND-6,14,5,0,0,Math.PI*2); ctx.fill(); }
+  // camp marker sign at x=60
+  const gx=60-worldX; if(gx>-60&&gx<W+60){
+    ctx.fillStyle='#8a6a4a'; ctx.fillRect(gx,GROUND-52,6,52);
+    ctx.fillStyle=P.tent; ctx.fillRect(gx-24,GROUND-72,54,24);
+    ctx.fillStyle=P.ink; ctx.font='bold 11px Verdana'; ctx.fillText('CAMP',gx-19,GROUND-56);
+  }
+}
+
+/* ---------- nodes interaction ---------- */
+function nearestNode(){
+  let best=null,bd=60;
+  const px=charIdx>=0? 200+worldX+worldX*0:0; // player screen center
+  const playerWorld=worldX+200;
+  for(const n of nodes){
+    const d=Math.abs(n.x-playerWorld);
+    if(d<bd){bd=d;best=n;}
+  }
+  return best;
+}
+function nodeReady(n){
+  if(n.kind==='fire') return built.fire ? (inventory.fish>0||inventory.berry>=3) : true;
+  if(n.kind==='toilet') return built.toilet ? fam[charIdx].bladder<95 : true;
+  if(n.kind==='shelter') return !built.shelter ? true : (fam[charIdx].energy<85 && tod>=restReadyAt);
+  if(n.kind==='laundry') return !built.laundry;
+  return !n.done;
+}
+let restReadyAt=0;
+function doAction(){
+  const n=nearestNode(); if(!n||!nodeReady(n)) return;
+  const me=fam[charIdx];
+  if(me.energy<10){ toast('😴 '+NAMES[charIdx]+' is too tired! Go to shelter.'); return; }
+  // --- cooked meal at the fire ---
+  if(n.kind==='fire'&&built.fire){
+    const mealF=Math.min(inventory.fish,2), mealB=inventory.berry>=3?3:0;
+    if(mealF===0&&mealB===0){ toast('Need fish or 3 berries to cook!'); return; }
+    inventory.fish-=mealF; inventory.berry-=mealB;
+    // everyone eats
+    for(const f of fam){ f.hunger=clamp(f.hunger+(mealF?45:25),0,100); f.mood=clamp(f.mood+10,0,100); }
+    me.energy-=5; built.cooked=true;
+    toast('🍲 '+(mealF?'Grilled fish':'Berry snack')+'! Everyone eats — hunger up!');
+    updateHUD(); return;
+  }
+  // --- toilet use ---
+  if(n.kind==='toilet'&&built.toilet){
+    if(me.bladder<95){ me.bladder=100; me.mood=clamp(me.mood+6,0,100); toast('🚽 '+NAMES[charIdx]+' feels much better!'); }
+    updateHUD(); return;
+  }
+  // --- rest at shelter ---
+  if(n.kind==='shelter'&&built.shelter){
+    if(me.energy<85){ me.energy=clamp(me.energy+45,0,100); me.hunger=clamp(me.hunger-6,0,100);
+      restReadyAt=tod+90; me.mood=clamp(me.mood+4,0,100);
+      toast('😴 '+NAMES[charIdx]+' naps in the shelter... energy restored!'); }
+    updateHUD(); return;
+  }
+  if(['shelter','fire','laundry','toilet'].includes(n.kind)){
+    for(const k in n.need){ if(inventory[k]<n.need[k]){ toast('Need more '+k+'! '+n.desc); return; } }
+    for(const k in n.need) inventory[k]-=n.need[k];
+    built[n.kind]=true; n.built=true;
+    me.energy-=8; me.hunger-=4;
+    toast('✅ '+n.label+' built!');
+  } else {
+    inventory[n.kind]+= (n.kind==='fish')?2:(n.kind==='wood'?4:3);
+    n.done=true; me.energy-=6; me.hunger-=3; me.bladder-=5;
+    toast('Got '+n.kind+'! (+'+((n.kind==='fish')?2:3)+' '+n.kind+')');
+  }
+  updateHUD();
+}
+
+/* ---------- HUD ---------- */
+const actBtn=document.getElementById('actBtn');
+function updateHUD(){
+  document.getElementById('dayLbl').textContent='Day '+day;
+  const h=Math.floor(tod/60)%24, m=Math.floor(tod%60/10)*10;
+  const night=h>=19||h<6;
+  document.getElementById('clockLbl').textContent=(night?'🌙':'☀')+' '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+  const n=nearestNode();
+  const lbl = n? (built.fire&&n.kind==='fire'&&(inventory.fish>0||inventory.berry>=3) ? 'Cook & Eat 🍲'
+             : built.toilet&&n.kind==='toilet' ? 'Use Toilet 🚽'
+             : built.shelter&&n.kind==='shelter'&&nodeReady(n) ? 'Rest 😴'
+             : n.label) : '';
+  if(state==='play'&&n&&nodeReady(n)){ actBtn.textContent=lbl; actBtn.classList.remove('hidden'); }
+  else actBtn.classList.add('hidden');
+}
+function renderCard(){
+  const c=document.getElementById('card');
+  const bc={mood:'#e0684b',energy:'#e8b04b',hunger:'#7fb558',bladder:'#7fb5c9'};
+  const ic={mood:'😊',energy:'⚡',hunger:'🍗',bladder:'🚽'};
+  c.innerHTML=fam.map((f,i)=>`<div class="pcard"><div class="nm"><span>${i===charIdx?'▶ ':''}${NAMES[i]}</span><span>${f.action}</span></div>`+
+    ['mood','energy','hunger','bladder'].map(k=>
+      `<div class="bar" title="${k}"><i style="width:${f[k]}%;background:${bc[k]}"></i></div>`).join('')+`</div>`).join('');
+}
+document.getElementById('famBtn').addEventListener('click',()=>{
+  const c=document.getElementById('card');
+  if(c.style.display==='block'){c.style.display='none';}
+  else{renderCard();c.style.display='block';}
+});
+
+/* ---------- character switching ---------- */
+let switchCycle=0;
+function switchChar(){ charIdx=(charIdx+1)%4; renderCard(); toast('Now controlling: '+NAMES[charIdx]); }
+
+/* ---------- family simulation ---------- */
+function simFamily(dt,dtMin){
+  const hungryPenalty=f=>f.hunger<=0?1.2:(f.hunger<20?0.5:0);
+  for(let i=0;i<4;i++){
+    const f=fam[i];
+    const controlled=(i===charIdx);
+    let drain=1;
+    if(!controlled){ // idle family at camp
+      // use toilet pit autonomously when built & urgent
+      if(built.toilet&&f.bladder<25){ f.bladder=100; f.action='🚽 Toilet run'; }
+      else if(built.fire&&nightfall()) f.action='🔥 Warming';
+      else if(f.energy<25) f.action='😴 Resting';
+      else f.action='😊 Wandering';
+    } else {
+      f.action= speed!==0?'🚶 Exploring':'🏕️ At camp';
+    }
+    // drains per game-hour (tuned for a 5.5-min day: 4 days ≈ 22 real min)
+    f.hunger-=dtMin*0.05;
+    f.bladder-=dtMin*0.065;
+    f.energy-=dtMin*(controlled?0.04:0.028);
+    // mood: sinks with low needs
+    let moodD=0;
+    if(f.hunger<25) moodD-=dtMin*0.10;
+    if(f.bladder<15) moodD-=dtMin*0.12;
+    if(f.energy<20) moodD-=dtMin*0.06;
+    if(rainActive&&!built.shelter) moodD-=dtMin*0.10;
+    if(f.hunger>60&&f.bladder>40&&f.energy>40) moodD+=dtMin*0.05;
+    f.mood+=moodD;
+    f.mood=clamp(f.mood,0,100); f.hunger=clamp(f.hunger,0,100);
+    f.bladder=clamp(f.bladder,0,100); f.energy=clamp(f.energy,0,100);
+    // bladder emergency: grumpy toast
+    if(f.bladder<=0&&!f._peeped){ f._peeped=true; f.mood=Math.max(0,f.mood-10);
+      toast('😖 Oh no! '+NAMES[i]+' had an accident... mood down!'); setTimeout(()=>f._peeped=false, 60000); }
+  }
+}
+function nightfall(){ const h=(tod/60)%24; return h>=19||h<6; }
+
+/* ---------- sleep & night events ---------- */
+function onMidnight(){
+  nightsSurvived++;
+  // night check: fire & shelter
+  if(!built.fire){ for(const f of fam){ f.mood=clamp(f.mood-12,0,100); } toast('🥶 Cold night without a fire! Everyone cold.'); }
+  if(!built.shelter){ for(const f of fam){ f.mood=clamp(f.mood-10,0,100); f.energy=clamp(f.energy-15,0,100); } toast('🌧️ Slept in the rain! Tired & sad.'); }
+  else { for(const f of fam){ f.energy=clamp(f.energy+55,0,100); } toast('😴 Cozy sleep in the shelter! Energy up!'); }
+  if(!built.toilet){ for(const f of fam){ f.bladder=clamp(f.bladder-20,0,100); } }
+  // refill gather nodes each day
+  nodes.forEach(n=>{ if(!['shelter','fire','laundry','toilet'].includes(n.kind)) n.done=false; });
+  if(firewoodPerNight>0&&built.fire) { inventory.wood=Math.max(0,inventory.wood-firewoodPerNight); }
+  wetClothes=rainActive;
+  rainActive=false;
+  eventDone=false;
+}
+function maybeRain(){
+  if(rainActive||eventDone) return;
+  if(day>=2&&Math.random()<0.35){ rainActive=true; eventDone=true; wetClothes=true;
+    toast('🌧️ It started raining! Clothes are wet & fire hisses...'); }
+}
+function maybeRaccoon(){
+  if(eventDone) return;
+  if(day>=2&&Math.random()<0.22){ eventDone=true;
+    if(inventory.fish>0){ inventory.fish--; toast('🦝 A raccoon stole a fish from your supplies!'); }
+    else toast('🦝 A raccoon sniffed around... found nothing. Phew!'); }
+}
+function maybeDarkFear(){
+  if(eventDone||!nightfall()) return;
+  if(Math.random()<0.3){ eventDone=true;
+    const f=fam[3]; if(f.mood>15){ f.mood=clamp(f.mood-8,0,100); toast('😨 Xiao Ting is scared of the dark... hold her hand!'); } }
+}
+
+/* ---------- end conditions ---------- */
+function checkEnd(){
+  if(fam.some(f=>f.mood<=0)){ endGame(false,'Someone lost all hope in the wild... 💔'); return; }
+  if(day>4){ endGame(true, nightsSurvived+' nights survived! The family heads home with happy hearts. 🏡'); }
+}
+function endGame(win,msg){
+  state='end';
+  document.getElementById('endTitle').textContent=win?'🏆 Camp Complete!':'💔 Camp Over';
+  document.getElementById('endMsg').textContent=msg;
+  document.getElementById('endBox').style.display='flex';
+}
+
+/* ---------- mini family members wandering near camp ---------- */
+let walkPhase=0;
+function drawMinis(){
+  // camp villagers live near x 100..400 in world; drawn relative
+  for(let i=0;i<4;i++){
+    if(i===charIdx) continue;
+    // simple wander
+    miniPos[i]+=miniDir[i]*0.00016*(60*0.016);
+    if(miniPos[i]>0.82) miniDir[i]=-1; if(miniPos[i]<0.22) miniDir[i]=1;
+    const wx=100+miniPos[i]*350;
+    const sx=wx-worldX;
+    if(sx>-40&&sx<W+40) drawPersonAt(sx,i,'idle',0);
+  }
+}
+function drawPersonAt(gx,idx,pose,ph){
+  drawPersonWith(gx, CHARSTYLES[idx], pose, ph, idx);
+}
+function drawPersonWith(gx,colors,pose,ph,idx){
+  // wrap original drawPerson with fam idx for mood mouth
+  drawPerson(gx, false, colors, ph, pose);
+}
+
+/* patch: drawPerson needs fam index; simplest is a global */
+let famIdxFromColors=null;
+
+/* ---------- player ---------- */
+function drawPlayer(){
+  const sx=200;
+  const pose= speed!==0?'walk':(actBtn.classList.contains('hidden')?'idle':'idle');
+  drawPersonWith(sx, CHARSTYLES[charIdx], pose, walkPhase, charIdx);
+  // marker
+  ctx.fillStyle=P.ink; ctx.beginPath(); ctx.moveTo(sx,GROUND-108); ctx.lineTo(sx-7,GROUND-120); ctx.lineTo(sx+7,GROUND-120); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#fff3e0'; ctx.font='bold 11px Verdana'; ctx.textAlign='center';
+  ctx.fillText(NAMES[charIdx],sx,GROUND-126); ctx.textAlign='left';
+}
+
+/* ---------- input ---------- */
+let leftDown=false,rightDown=false;
+const bind=(id,down,up)=>{ const el=document.getElementById(id);
+  el.addEventListener('pointerdown',e=>{e.preventDefault();down();});
+  el.addEventListener('pointerup',up); el.addEventListener('pointerleave',up); el.addEventListener('pointercancel',up); };
+bind('leftBtn',()=>leftDown=true,()=>leftDown=false);
+bind('rightBtn',()=>rightDown=true,()=>rightDown=false);
+actBtn.addEventListener('click',doAction);
+document.addEventListener('keydown',e=>{ if(e.key==='ArrowLeft')leftDown=true; if(e.key==='ArrowRight')rightDown=true;
+  if(e.key==='e'||e.key==='E')doAction(); if(e.key===' ')doAction(); });
+document.addEventListener('keyup',e=>{ if(e.key==='ArrowLeft')leftDown=false; if(e.key==='ArrowRight')rightDown=false; });
+// tap family card member to control them
+document.getElementById('card').addEventListener('click',e=>{
+  const pc=e.target.closest('.pcard'); if(!pc)return;
+  charIdx=[...document.querySelectorAll('.pcard')].indexOf(pc);
+  renderCard(); toast('Now controlling: '+NAMES[charIdx]);
+});
+
+/* ---------- main loop ---------- */
+function loop(ts){
+  requestAnimationFrame(loop);
+  const dt=Math.min((ts-last)/1000,0.05); last=ts; elapsed+=dt;
+  if(state!=='play'){ return; }
+  const dtMin=dt*(1440/DAYLEN);      // game minutes per real second ≈ 4.36 → full day ≈ 5.5 min
+  tod+=dtMin;
+  // day rollover at 24:00 → next day 6:00
+  if(tod>=1440){ tod=600; day++; onMidnight(); }
+  // movement
+  // movement (left = explore toward camp start, right = forward)
+  const target=(rightDown?1:0)-(leftDown?1:0);
+  speed=lerp(speed,target*220,0.2);
+  if(Math.abs(speed)<1&&target===0)speed=0;
+  worldX=clamp(worldX+speed*dt,0,WORLDW-W);
+  if(speed!==0) walkPhase+=dt*10;
+  // sim
+  simFamily(dt,dtMin);
+  maybeRain(); if(!nightfall()) maybeRaccoon(); else maybeDarkFear();
+  updateHUD();
+  if(document.getElementById('card').style.display==='block') renderCard();
+  checkEnd();
+  if(state!=='play') return;
+  // ---- draw ----
+  drawScene();
+  drawStructures();
+  drawMinis();
+  drawPlayer();
+  // rain overlay
+  if(rainActive){ ctx.strokeStyle='rgba(120,160,200,0.5)'; ctx.lineWidth=2;
+    for(let i=0;i<60;i++){ const rx=(i*67+elapsed*400)%W, ry=(i*113+elapsed*640)%H;
+      ctx.beginPath(); ctx.moveTo(rx,ry); ctx.lineTo(rx-3,ry+12); ctx.stroke(); } }
+  // vignette hint at node proximity: glow ring
+  const n=nearestNode();
+  if(n&&nodeReady(n)){ const nx=n.x-worldX;
+    ctx.strokeStyle='rgba(255,217,168,'+(0.5+0.4*Math.sin(elapsed*4))+')'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.arc(nx,GROUND-30,26+3*Math.sin(elapsed*4),0,Math.PI*2); ctx.stroke(); }
+}
+requestAnimationFrame(loop);
+
+/* ---------- start / restart ---------- */
+function reset(){
+  worldX=0; day=1; tod=8*60; charIdx=0; walkPhase=0;
+  inventory={wood:0,stone:0,vine:0,berry:0,fish:0,water:0};
+  built={shelter:false,fire:false,laundry:false,toilet:false};
+  restReadyAt=0;
+  wetClothes=false; rainActive=false; eventDone=false; nightsSurvived=0;
+  for(let i=0;i<4;i++) fam[i]={mood:80,energy:90,hunger:70,bladder:70,action:'Resting'};
+  nodes.forEach(n=>{ n.done=false; n.built=false; });
+  updateHUD();
+}
+document.getElementById('startBtn').addEventListener('click',()=>{
+  reset(); state='play'; document.getElementById('menu').style.display='none';
+  toast('Walk with ◀ ▶ — build the camp before dark!');
+});
+document.getElementById('againBtn').addEventListener('click',()=>{
+  reset(); state='play'; document.getElementById('endBox').style.display='none';
+});
+updateHUD();
+</script>
+</body>
+</html>
